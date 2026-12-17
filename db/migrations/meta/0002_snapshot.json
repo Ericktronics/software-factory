@@ -1,0 +1,1438 @@
+{
+  "id": "986aa36f-ad9b-424c-8b48-7d6b65f52122",
+  "prevId": "320491e3-4238-470b-ace6-ba6f472b47c6",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.agents": {
+      "name": "agents",
+      "schema": "",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_heartbeat_at": {
+          "name": "last_heartbeat_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "message_cursor": {
+          "name": "message_cursor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "agents_run_id_runs_id_fk": {
+          "name": "agents_run_id_runs_id_fk",
+          "tableFrom": "agents",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "tableTo": "runs",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {
+        "agents_run_id_name_pk": {
+          "name": "agents_run_id_name_pk",
+          "columns": [
+            "run_id",
+            "name"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "agents_token_hash_unique": {
+          "name": "agents_token_hash_unique",
+          "columns": [
+            "token_hash"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "agents_name_check": {
+          "name": "agents_name_check",
+          "value": "\"agents\".\"name\" ~ '^[a-z][a-z0-9-]*$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.claims": {
+      "name": "claims",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "claims_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent": {
+          "name": "agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "task_id": {
+          "name": "task_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "allot_usd": {
+          "name": "allot_usd",
+          "type": "numeric(10, 4)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cost_usd": {
+          "name": "cost_usd",
+          "type": "numeric(10, 4)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "claimed_at": {
+          "name": "claimed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "claims_one_open_per_agent": {
+          "name": "claims_one_open_per_agent",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "agent",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"claims\".\"ended_at\" is null",
+          "concurrently": false
+        },
+        "claims_one_open_plan": {
+          "name": "claims_one_open_plan",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"claims\".\"role\" = 'plan' and \"claims\".\"ended_at\" is null",
+          "concurrently": false
+        },
+        "claims_one_open_per_task": {
+          "name": "claims_one_open_per_task",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "task_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"claims\".\"ended_at\" is null and \"claims\".\"task_id\" is not null",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "claims_run_id_runs_id_fk": {
+          "name": "claims_run_id_runs_id_fk",
+          "tableFrom": "claims",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "tableTo": "runs",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "claims_run_id_agent_fkey": {
+          "name": "claims_run_id_agent_fkey",
+          "tableFrom": "claims",
+          "columnsFrom": [
+            "run_id",
+            "agent"
+          ],
+          "tableTo": "agents",
+          "columnsTo": [
+            "run_id",
+            "name"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "claims_run_id_task_id_fkey": {
+          "name": "claims_run_id_task_id_fkey",
+          "tableFrom": "claims",
+          "columnsFrom": [
+            "run_id",
+            "task_id"
+          ],
+          "tableTo": "tasks",
+          "columnsTo": [
+            "run_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "claims_role_check": {
+          "name": "claims_role_check",
+          "value": "\"claims\".\"role\" in ('plan', 'work', 'review')"
+        },
+        "claims_allot_usd_check": {
+          "name": "claims_allot_usd_check",
+          "value": "\"claims\".\"allot_usd\" >= 0"
+        },
+        "claims_cost_usd_check": {
+          "name": "claims_cost_usd_check",
+          "value": "\"claims\".\"cost_usd\" >= 0"
+        },
+        "claims_task_role_check": {
+          "name": "claims_task_role_check",
+          "value": "(\"claims\".\"role\" = 'plan') = (\"claims\".\"task_id\" is null)"
+        },
+        "claims_cost_when_ended_check": {
+          "name": "claims_cost_when_ended_check",
+          "value": "\"claims\".\"ended_at\" is not null or \"claims\".\"cost_usd\" is null"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.file_locks": {
+      "name": "file_locks",
+      "schema": "",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "path": {
+          "name": "path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent": {
+          "name": "agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "locked_at": {
+          "name": "locked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "file_locks_by_agent": {
+          "name": "file_locks_by_agent",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "agent",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "file_locks_run_id_runs_id_fk": {
+          "name": "file_locks_run_id_runs_id_fk",
+          "tableFrom": "file_locks",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "tableTo": "runs",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "file_locks_run_id_agent_fkey": {
+          "name": "file_locks_run_id_agent_fkey",
+          "tableFrom": "file_locks",
+          "columnsFrom": [
+            "run_id",
+            "agent"
+          ],
+          "tableTo": "agents",
+          "columnsTo": [
+            "run_id",
+            "name"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "file_locks_run_id_path_pk": {
+          "name": "file_locks_run_id_path_pk",
+          "columns": [
+            "run_id",
+            "path"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "file_locks_path_check": {
+          "name": "file_locks_path_check",
+          "value": "\"file_locks\".\"path\" <> ''"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.merge_queue": {
+      "name": "merge_queue",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "merge_queue_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "task_id": {
+          "name": "task_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "approved_by": {
+          "name": "approved_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "head_sha": {
+          "name": "head_sha",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'queued'"
+        },
+        "result_sha": {
+          "name": "result_sha",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "enqueued_at": {
+          "name": "enqueued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "merge_queue_one_open_per_task": {
+          "name": "merge_queue_one_open_per_task",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "task_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"merge_queue\".\"status\" in ('queued', 'merging')",
+          "concurrently": false
+        },
+        "merge_queue_one_merging": {
+          "name": "merge_queue_one_merging",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"merge_queue\".\"status\" = 'merging'",
+          "concurrently": false
+        },
+        "merge_queue_waiting": {
+          "name": "merge_queue_waiting",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"merge_queue\".\"status\" = 'queued'",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "merge_queue_run_id_runs_id_fk": {
+          "name": "merge_queue_run_id_runs_id_fk",
+          "tableFrom": "merge_queue",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "tableTo": "runs",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "merge_queue_run_id_task_id_fkey": {
+          "name": "merge_queue_run_id_task_id_fkey",
+          "tableFrom": "merge_queue",
+          "columnsFrom": [
+            "run_id",
+            "task_id"
+          ],
+          "tableTo": "tasks",
+          "columnsTo": [
+            "run_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "merge_queue_run_id_approved_by_fkey": {
+          "name": "merge_queue_run_id_approved_by_fkey",
+          "tableFrom": "merge_queue",
+          "columnsFrom": [
+            "run_id",
+            "approved_by"
+          ],
+          "tableTo": "agents",
+          "columnsTo": [
+            "run_id",
+            "name"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "merge_queue_head_sha_check": {
+          "name": "merge_queue_head_sha_check",
+          "value": "\"merge_queue\".\"head_sha\" ~ '^[0-9a-f]{40}$'"
+        },
+        "merge_queue_status_check": {
+          "name": "merge_queue_status_check",
+          "value": "\"merge_queue\".\"status\" in ('queued', 'merging', 'merged', 'conflict', 'failed')"
+        },
+        "merge_queue_result_sha_check": {
+          "name": "merge_queue_result_sha_check",
+          "value": "\"merge_queue\".\"result_sha\" ~ '^[0-9a-f]{40}$'"
+        },
+        "merge_queue_merged_check": {
+          "name": "merge_queue_merged_check",
+          "value": "(\"merge_queue\".\"status\" = 'merged') = (\"merge_queue\".\"result_sha\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.messages": {
+      "name": "messages",
+      "schema": "",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "n": {
+          "name": "n",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "sender": {
+          "name": "sender",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient": {
+          "name": "recipient",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'all'"
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'update'"
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "messages_run_id_runs_id_fk": {
+          "name": "messages_run_id_runs_id_fk",
+          "tableFrom": "messages",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "tableTo": "runs",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {
+        "messages_run_id_n_pk": {
+          "name": "messages_run_id_n_pk",
+          "columns": [
+            "run_id",
+            "n"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "messages_n_check": {
+          "name": "messages_n_check",
+          "value": "\"messages\".\"n\" > 0"
+        },
+        "messages_sender_check": {
+          "name": "messages_sender_check",
+          "value": "\"messages\".\"sender\" <> ''"
+        },
+        "messages_recipient_check": {
+          "name": "messages_recipient_check",
+          "value": "\"messages\".\"recipient\" <> ''"
+        },
+        "messages_type_check": {
+          "name": "messages_type_check",
+          "value": "\"messages\".\"type\" <> ''"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.requests": {
+      "name": "requests",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "target_source": {
+          "name": "target_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agents": {
+          "name": "agents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "budget_usd": {
+          "name": "budget_usd",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "deliver": {
+          "name": "deliver",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'none'"
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "plan": {
+          "name": "plan",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "requests_target_source_check": {
+          "name": "requests_target_source_check",
+          "value": "\"requests\".\"target_source\" <> ''"
+        },
+        "requests_body_check": {
+          "name": "requests_body_check",
+          "value": "btrim(\"requests\".\"body\") <> ''"
+        },
+        "requests_agents_check": {
+          "name": "requests_agents_check",
+          "value": "\"requests\".\"agents\" between 1 and 14"
+        },
+        "requests_budget_usd_check": {
+          "name": "requests_budget_usd_check",
+          "value": "\"requests\".\"budget_usd\" > 0"
+        },
+        "requests_deliver_check": {
+          "name": "requests_deliver_check",
+          "value": "\"requests\".\"deliver\" in ('none', 'branch', 'pr', 'merge')"
+        },
+        "requests_plan_check": {
+          "name": "requests_plan_check",
+          "value": "\"requests\".\"plan\" is null or jsonb_typeof(\"requests\".\"plan\") = 'array'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.runs": {
+      "name": "runs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_sha": {
+          "name": "base_sha",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_branch": {
+          "name": "base_branch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'starting'"
+        },
+        "expected_agents": {
+          "name": "expected_agents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "budget_usd": {
+          "name": "budget_usd",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "spent_usd": {
+          "name": "spent_usd",
+          "type": "numeric(10, 4)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "max_attempts": {
+          "name": "max_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "planned": {
+          "name": "planned",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "plan_attempts": {
+          "name": "plan_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "message_seq": {
+          "name": "message_seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "settings": {
+          "name": "settings",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "runs_request": {
+          "name": "runs_request",
+          "columns": [
+            {
+              "expression": "request_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "runs_finished": {
+          "name": "runs_finished",
+          "columns": [
+            {
+              "expression": "finished_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"runs\".\"finished_at\" is not null",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "runs_request_id_requests_id_fk": {
+          "name": "runs_request_id_requests_id_fk",
+          "tableFrom": "runs",
+          "columnsFrom": [
+            "request_id"
+          ],
+          "tableTo": "requests",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "runs_id_check": {
+          "name": "runs_id_check",
+          "value": "\"runs\".\"id\" ~ '^[0-9]{14}$'"
+        },
+        "runs_base_sha_check": {
+          "name": "runs_base_sha_check",
+          "value": "\"runs\".\"base_sha\" ~ '^[0-9a-f]{40}$'"
+        },
+        "runs_status_check": {
+          "name": "runs_status_check",
+          "value": "\"runs\".\"status\" in ('starting', 'planning', 'running', 'success', 'incomplete', 'planning-failed', 'stopped-early', 'failed')"
+        },
+        "runs_expected_agents_check": {
+          "name": "runs_expected_agents_check",
+          "value": "\"runs\".\"expected_agents\" between 1 and 14"
+        },
+        "runs_budget_usd_check": {
+          "name": "runs_budget_usd_check",
+          "value": "\"runs\".\"budget_usd\" > 0"
+        },
+        "runs_spent_usd_check": {
+          "name": "runs_spent_usd_check",
+          "value": "\"runs\".\"spent_usd\" >= 0"
+        },
+        "runs_max_attempts_check": {
+          "name": "runs_max_attempts_check",
+          "value": "\"runs\".\"max_attempts\" > 0"
+        },
+        "runs_settings_check": {
+          "name": "runs_settings_check",
+          "value": "jsonb_typeof(\"runs\".\"settings\") = 'object'"
+        },
+        "runs_finished_check": {
+          "name": "runs_finished_check",
+          "value": "(\"runs\".\"status\" in ('starting', 'planning', 'running')) = (\"runs\".\"finished_at\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.task_dependencies": {
+      "name": "task_dependencies",
+      "schema": "",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "task_id": {
+          "name": "task_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "after_id": {
+          "name": "after_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "task_dependencies_run_id_task_id_fkey": {
+          "name": "task_dependencies_run_id_task_id_fkey",
+          "tableFrom": "task_dependencies",
+          "columnsFrom": [
+            "run_id",
+            "task_id"
+          ],
+          "tableTo": "tasks",
+          "columnsTo": [
+            "run_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "task_dependencies_run_id_after_id_fkey": {
+          "name": "task_dependencies_run_id_after_id_fkey",
+          "tableFrom": "task_dependencies",
+          "columnsFrom": [
+            "run_id",
+            "after_id"
+          ],
+          "tableTo": "tasks",
+          "columnsTo": [
+            "run_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {
+        "task_dependencies_run_id_task_id_after_id_pk": {
+          "name": "task_dependencies_run_id_task_id_after_id_pk",
+          "columns": [
+            "run_id",
+            "task_id",
+            "after_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "task_dependencies_check": {
+          "name": "task_dependencies_check",
+          "value": "\"task_dependencies\".\"task_id\" <> \"task_dependencies\".\"after_id\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.tasks": {
+      "name": "tasks",
+      "schema": "",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "author": {
+          "name": "author",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "feedback": {
+          "name": "feedback",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "summary": {
+          "name": "summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "tasks_by_state": {
+          "name": "tasks_by_state",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "state",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "tasks_run_id_runs_id_fk": {
+          "name": "tasks_run_id_runs_id_fk",
+          "tableFrom": "tasks",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "tableTo": "runs",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "tasks_run_id_author_fkey": {
+          "name": "tasks_run_id_author_fkey",
+          "tableFrom": "tasks",
+          "columnsFrom": [
+            "run_id",
+            "author"
+          ],
+          "tableTo": "agents",
+          "columnsTo": [
+            "run_id",
+            "name"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "tasks_run_id_id_pk": {
+          "name": "tasks_run_id_id_pk",
+          "columns": [
+            "run_id",
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "tasks_run_id_position_key": {
+          "name": "tasks_run_id_position_key",
+          "columns": [
+            "run_id",
+            "position"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "tasks_id_check": {
+          "name": "tasks_id_check",
+          "value": "\"tasks\".\"id\" ~ '^[a-z0-9-]{1,40}$'"
+        },
+        "tasks_position_check": {
+          "name": "tasks_position_check",
+          "value": "\"tasks\".\"position\" >= 0"
+        },
+        "tasks_title_check": {
+          "name": "tasks_title_check",
+          "value": "\"tasks\".\"title\" <> ''"
+        },
+        "tasks_description_check": {
+          "name": "tasks_description_check",
+          "value": "\"tasks\".\"description\" <> ''"
+        },
+        "tasks_state_check": {
+          "name": "tasks_state_check",
+          "value": "\"tasks\".\"state\" in ('open', 'claimed', 'review', 'reviewing', 'done', 'failed', 'conflict')"
+        },
+        "tasks_attempts_check": {
+          "name": "tasks_attempts_check",
+          "value": "\"tasks\".\"attempts\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.transcript_events": {
+      "name": "transcript_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "transcript_events_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent": {
+          "name": "agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "claim_id": {
+          "name": "claim_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event": {
+          "name": "event",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "transcript_events_by_run": {
+          "name": "transcript_events_by_run",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "transcript_events_by_claim": {
+          "name": "transcript_events_by_claim",
+          "columns": [
+            {
+              "expression": "claim_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"transcript_events\".\"claim_id\" is not null",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "transcript_events_run_id_runs_id_fk": {
+          "name": "transcript_events_run_id_runs_id_fk",
+          "tableFrom": "transcript_events",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "tableTo": "runs",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "transcript_events_claim_id_claims_id_fk": {
+          "name": "transcript_events_claim_id_claims_id_fk",
+          "tableFrom": "transcript_events",
+          "columnsFrom": [
+            "claim_id"
+          ],
+          "tableTo": "claims",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "transcript_events_run_id_agent_fkey": {
+          "name": "transcript_events_run_id_agent_fkey",
+          "tableFrom": "transcript_events",
+          "columnsFrom": [
+            "run_id",
+            "agent"
+          ],
+          "tableTo": "agents",
+          "columnsTo": [
+            "run_id",
+            "name"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "transcript_events_kind_check": {
+          "name": "transcript_events_kind_check",
+          "value": "\"transcript_events\".\"kind\" <> ''"
+        },
+        "transcript_events_event_check": {
+          "name": "transcript_events_event_check",
+          "value": "jsonb_typeof(\"transcript_events\".\"event\") = 'object'"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "views": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

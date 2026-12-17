@@ -1,0 +1,49 @@
+# Long-lived services of the factory, shared by every run.
+#   docker compose up -d --wait db
+#   docker compose run --rm migrate up        # create or upgrade the schema
+# Needs FACTORY_DB_PASSWORD in .env. See docs/postgres.md.
+name: factory
+
+networks:
+  # No route to the outside world and no published ports. Only the hub and the orchestrator join
+  # this network, once they exist. An agent container is never attached to it, so an agent can
+  # neither reach the database nor learn its credentials.
+  internal:
+    internal: true
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    networks: [internal]
+    environment:
+      POSTGRES_USER: factory
+      POSTGRES_DB: factory
+      POSTGRES_PASSWORD: ${FACTORY_DB_PASSWORD:?set FACTORY_DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "factory", "-d", "factory"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # A one-shot tool, so `up` does not start it. Its commands: up, status (drizzle has no down).
+  migrate:
+    image: node:24-alpine
+    profiles: [tools]
+    networks: [internal]
+    depends_on:
+      db:
+        condition: service_healthy
+    working_dir: /app
+    entrypoint: [node, db/migrate.ts]
+    command: [up]
+    environment:
+      DATABASE_URL: postgres://factory:${FACTORY_DB_PASSWORD:?set FACTORY_DB_PASSWORD in .env}@db:5432/factory
+    volumes:
+      # Read-only: it needs the migrations and the host's node_modules (pure JS: drizzle-orm, pg).
+      - .:/app:ro
+
+volumes:
+  pgdata:
