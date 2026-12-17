@@ -1,0 +1,30 @@
+{
+  "model": "claude-haiku-5-5",
+  "agents": 2,
+  "maxAgents": 4,
+  "maxAutoAgents": 3,
+  "agentNames": [
+    "ada",
+    "linus",
+    "grace",
+    "alan",
+    "margaret",
+    "dennis",
+    "barbara",
+    "ken",
+    "edsger",
+    "hedy",
+    "donald",
+    "radia",
+    "tim",
+    "frances"
+  ],
+  "budgetUsd": 5,
+  "sessionBudgetUsd": 4,
+  "sessionTimeoutMinutes": 30,
+  "maxAttempts": 3,
+  "retentionDays": 7,
+  "gates": [],
+  "layout": [],
+  "env": {}
+}

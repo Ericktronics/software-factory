@@ -1,0 +1,11 @@
+.env
+node_modules/
+# Run output, and the clones the factory makes of target repositories given as a URL.
+runs/
+targets/
+inbox/*
+!inbox/.gitkeep
+
+compose.override.yaml
+# A target's settings: gates and environment. Local to this machine.
+settings/
