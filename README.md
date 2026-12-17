@@ -191,3 +191,7 @@ decision on shared volume versus clone per agent: `docs/decisions/container-orch
   merges.
 - Run volumes are removed by `clean` once they are older than `retentionDays` and their work is
   saved with `collect`. Remove one by hand with `docker volume rm factory-<run id>`.
+
+## License
+
+[MIT](LICENSE).
