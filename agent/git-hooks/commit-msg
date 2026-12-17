@@ -1,0 +1,3 @@
+#!/bin/sh
+# Commits made by the factory never carry AI attribution lines.
+sed -i -E '/^[[:space:]]*co-authored-by:|generated with.*claude/Id' "$1"
