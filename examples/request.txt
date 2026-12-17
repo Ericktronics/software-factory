@@ -1,0 +1,7 @@
+agents: 2
+budget: 5
+deliver: pr
+
+Add a "reorder report" to the API: list active items whose stock is at or below a
+reorder level. Add the reorder level field to items, expose the report as an
+endpoint, cover it with tests and document it in the README.

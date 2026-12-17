@@ -1,0 +1,50 @@
+agents: 3
+budget: 30
+deliver: pr
+
+Turn this inventory API into a tested, documented full-stack app.
+The directory names and npm script names below are required, because the factory gates run them.
+Every directory with a package.json commits its package-lock.json and ignores node_modules,
+build output and test reports in git.
+
+1. Frontend (frontend/)
+   React with Vite, written in JavaScript. Node 24.
+   Screens: log in and log out, item list with search, filtering, ordering and pagination,
+   item detail with its stock movements, record a movement, low-stock view, categories and
+   suppliers. Staff can create and edit; other users see read-only screens. Show loading,
+   empty and error states, including the API's {"code", "detail"} errors.
+   Use the existing token authentication and the Vite dev proxy, so CORS stays closed.
+   Scripts: "dev", "lint", "test", "build".
+
+2. Bruno collection (bruno/)
+   Generate it from the OpenAPI schema that drf-spectacular produces. Never edit it by hand.
+   Include a local environment with placeholders only, and an auth request that stores the token.
+   Scripts: "generate" rewrites the collection; "check" fails if the committed collection
+   differs from a fresh generation.
+
+3. Unit tests
+   Backend: keep the Django test runner and cover every behaviour change.
+   Frontend: Vitest and React Testing Library, run by "test" without watch mode.
+
+4. End-to-end tests (e2e/)
+   Playwright, pinned to @playwright/test 1.65.2, Chromium only, headless.
+   "test" must start the backend and frontend itself, on a fresh temporary database with seeded
+   data, and must not touch db.sqlite3. Cover: login, failed login, browsing and searching
+   items, recording a movement and seeing stock change, an over-issue being rejected, and a
+   non-staff user being unable to edit. Create test users and passwords at test time.
+
+5. Code quality and security
+   Follow SOLID, KISS and DRY. Prefer the simplest design; add no abstraction or dependency
+   without a present need. Keep the existing app dependency direction.
+   No secrets in git. Permissions are enforced by the backend, never only in the UI. No
+   dangerouslySetInnerHTML. Decide where the token is stored and document the XSS trade-off.
+   Run "npm audit" and fix or explain high and critical findings. Keep existing throttling.
+   Reviewers reject changes that miss any of these.
+
+6. Documentation (docs/ and README.md)
+   docs/architecture.md: components, request flow, stock ledger, app dependency rules, diagrams
+   in Mermaid. docs/authentication.md: token and session auth, roles and permissions, login
+   throttling, token lifetime, known limits, and what moving to OAuth 2.0 would take (document
+   it, do not build it). docs/security.md: threats, controls and open risks.
+   docs/testing.md: how to run unit, end-to-end and Bruno checks. Update README.md setup steps
+   and CLAUDE.md commands.

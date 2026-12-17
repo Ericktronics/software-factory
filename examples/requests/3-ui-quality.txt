@@ -1,0 +1,60 @@
+agents: 2
+budget: 20
+deliver: merge
+model: claude-sonnet-5-5
+
+Give the frontend a deliberate, professional interface and bring the repository to the standard
+a senior engineer would ship.
+
+Design brief, binding for every UI task:
+- Audience: staff who work with stock all day. Dense, calm, fast to scan. A tool, not a landing page.
+- Plain CSS with custom properties. No UI kit, Tailwind, icon library or web font.
+- Colours: page #fafaf9, surface #ffffff, border #e4e4e0, text #1c1c1a, muted #63635e,
+  accent #1f5f4a, danger #a4261d, warning #8a5a00. No other hues.
+- Type: system-ui; 13, 14, 16 and 20px only; tabular numbers; SKUs in a monospace font.
+- Spacing in steps of 4px. Border radius 4px. 1px borders instead of shadows.
+- Layout: a 200px left navigation from 900px width, a top bar below that. Content max 1200px.
+- Tables are the main element: compact rows, numbers right aligned, header stays readable on
+  narrow screens by scrolling the table, not the page. Low stock is a text badge, never colour only.
+- Filters sit in one toolbar row. Forms are one column, max 480px, labels above, errors below the field.
+- One primary button per view. Destructive actions use the danger style and ask for confirmation.
+- Visible keyboard focus everywhere. Text contrast at least 4.5:1.
+- Banned: gradients, glass effects, emoji, purple or indigo, grids of decorative cards, hero
+  sections, large shadows, centred body text, marketing or filler copy, decorative animation.
+- Keep accessible roles, labels and visible texts, so existing tests keep their meaning.
+- To check your work, take screenshots with the script from the first task and open the PNG files
+  with the Read tool at 1280px and 375px width. Fix what looks wrong before submitting.
+
+--- plan ---
+[
+  {
+    "id": "ui-foundation",
+    "title": "Design tokens, base styles, app shell, shared components and screenshots",
+    "description": "Add frontend/src/styles/tokens.css and base.css from the design brief and import them once. Restyle the layout with its navigation, the shared components and the login page. Add e2e/screenshots.ts with an npm script 'screenshots' (not part of 'test') that starts the same servers as the e2e config, signs in as the staff user and saves every route at 1280 and 375px into e2e/screenshots/, which is gitignored. Acceptance: all frontend and e2e checks pass; you have looked at the screenshots.",
+    "after": []
+  },
+  {
+    "id": "ui-lists",
+    "title": "Restyle the list screens",
+    "description": "Items, low stock, categories and suppliers pages: toolbar, tables, pagination, empty, loading and error states, per the design brief. Put page styles in their own CSS file. Remove duplicated table markup only where two screens really share it. Acceptance: frontend and e2e checks pass; screenshots reviewed.",
+    "after": ["ui-foundation"]
+  },
+  {
+    "id": "ui-detail-forms",
+    "title": "Restyle item detail, movement and item forms",
+    "description": "Item detail with ledger, record movement form, create and edit item forms, per the design brief. Put page styles in their own CSS file. Do not edit the list pages. Acceptance: frontend and e2e checks pass; screenshots reviewed.",
+    "after": ["ui-foundation"]
+  },
+  {
+    "id": "ci-and-tooling",
+    "title": "Continuous integration and consistent formatting",
+    "description": "Add .github/workflows/ci.yml running on pull requests and pushes to main, with permissions contents read, and jobs for backend (uv sync --frozen, tests, ruff, migration and schema checks, with a throwaway DJANGO_SECRET_KEY and DJANGO_DEBUG=true), frontend, bruno and e2e (Node 24, npm ci, install Playwright chromium). Pin actions to a major version. Add .editorconfig and Prettier for frontend, bruno and e2e, with a format check inside each lint, check or test script, excluding generated files. Format the code in a separate commit. Do not edit factory/. Acceptance: every command the workflow runs passes locally.",
+    "after": ["ui-lists", "ui-detail-forms"]
+  },
+  {
+    "id": "senior-review",
+    "title": "Final quality review and documentation",
+    "description": "Review the whole repository against SOLID, KISS and DRY: remove dead code, duplicate helpers and needless abstraction; keep the backend dependency direction; keep functions small and names clear. Every behaviour change needs a test. Rewrite README.md for a new developer (what it is, layout, quick start for backend and frontend, checks, links to docs) and make docs/ and CLAUDE.md match the code. Do not add a LICENSE file. Do not edit factory/. Acceptance: all checks pass and every documented command works.",
+    "after": ["ci-and-tooling"]
+  }
+]

@@ -1,0 +1,17 @@
+agents: 2
+budget: 6
+deliver: pr
+model: claude-sonnet-5-5
+
+Restructure the repository so each deliverable has its own top-level folder: backend/, frontend/,
+e2e/, bruno/, docs/ and factory/. This is a pure move: no behaviour, API or UI change.
+
+--- plan ---
+[
+  {
+    "id": "move-backend",
+    "title": "Move the Django project into backend/",
+    "description": "Use 'git mv' to move catalog/, suppliers/, common/, config/, manage.py, pyproject.toml, uv.lock, .python-version and .env.example into backend/. Delete the stub main.py. In backend/pyproject.toml remove the 'readme' line (do not change dependencies or uv.lock). Fix every path that assumed the old layout: e2e/support.js (add BACKEND_DIR and run manage.py there) and e2e/start-backend.mjs (spawn runserver there); bruno/generate.mjs (manage.py and .env now live in backend/, run uv from backend/) and its tests and README; README.md, CLAUDE.md and every file in docs/ (commands start with 'cd backend', tables and diagrams show the new paths). Keep the root .gitignore working for backend/.env, backend/db.sqlite3 and backend/staticfiles. In README.md add a short note telling existing developers to move their .env and db.sqlite3 into backend/. Do not edit factory/. Search with 'git grep' for manage.py, pyproject, .env.example and catalog/ to find leftovers. Acceptance: from the repository root all of these pass: 'cd backend && uv run python manage.py test', ruff check and format check, makemigrations check and spectacular validate in backend/; 'npm ci && npm run lint && npm test && npm run build' in frontend/; 'npm ci && npm test && npm run check' in bruno/; 'npm ci && npm test' in e2e/. git status is clean afterwards and no .venv or __pycache__ is committed.",
+    "after": []
+  }
+]

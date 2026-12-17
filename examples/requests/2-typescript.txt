@@ -1,0 +1,56 @@
+agents: 2
+budget: 20
+deliver: pr
+model: claude-sonnet-5-5
+
+Convert all JavaScript in frontend/, bruno/ and e2e/ to TypeScript. This request replaces the
+older "JavaScript only, no TypeScript" rule in CLAUDE.md and docs. factory/ is out of scope.
+
+Rules for every task:
+- Behaviour and UI stay the same. Never weaken or delete a test.
+- strict true. No 'any', no '@ts-ignore' or '@ts-expect-error', no non-null '!' to silence errors.
+- Use 'git mv' so history follows the files. Node 24 runs .ts files directly: relative imports in
+  bruno/ and e2e/ use the .ts extension, with erasableSyntaxOnly, verbatimModuleSyntax,
+  allowImportingTsExtensions and noEmit.
+- Use TypeScript 5.x. Commit package-lock.json. Add no dependency without a present need.
+- Keep the existing npm script names, because the factory gates run them.
+
+--- plan ---
+[
+  {
+    "id": "bruno-typescript",
+    "title": "Convert the Bruno generator to TypeScript",
+    "description": "Convert bruno/generate.mjs and its test to .ts with explicit types for the parts of the OpenAPI document it reads. Add tsconfig.json, typescript and @types/node. Scripts: generate 'node generate.ts generate'; check 'tsc --noEmit && node generate.ts check'; test 'node --test test/*.test.ts'. Update bruno/README.md. Acceptance: 'npm ci && npm test && npm run check' passes and the committed collection is unchanged.",
+    "after": []
+  },
+  {
+    "id": "e2e-typescript",
+    "title": "Convert the end-to-end suite to TypeScript",
+    "description": "Convert every .js and .mjs file in e2e/ to .ts, including playwright.config and start-backend (webServer command 'node start-backend.ts'). Add tsconfig.json, typescript and @types/node. The test script is 'tsc --noEmit && playwright test'. Keep @playwright/test at exactly 1.65.2. Acceptance: 'npm ci && npm test' passes twice and leaves git status clean.",
+    "after": []
+  },
+  {
+    "id": "frontend-ts-core",
+    "title": "TypeScript setup, generated API types, and api, auth and hooks",
+    "description": "In frontend/: add tsconfig.json (strict, jsx react-jsx, allowJs true only as a temporary bridge), typescript, @types/react, @types/react-dom, typescript-eslint and openapi-typescript. Generate src/api/schema.d.ts from the backend OpenAPI schema (run 'uv run python manage.py spectacular --format openapi-json --file <temp file>' inside ../backend from a small scripts/api-types.ts). Scripts: 'types:generate' writes the file; 'types:check' fails if it is stale; 'lint' runs eslint and types:check; 'build' runs 'tsc --noEmit && vite build'. Never hand-write types that the schema already provides. Convert src/api, src/auth and src/hooks, with their tests, to .ts/.tsx. ESLint must reject explicit any and ts comments. Update imports in files still written in JavaScript. Acceptance: lint, test and build pass.",
+    "after": []
+  },
+  {
+    "id": "frontend-ts-components",
+    "title": "Convert shared components and test helpers",
+    "description": "Convert frontend/src/components and frontend/src/test to .tsx/.ts with typed props. Reuse the generated API types. Update imports. Acceptance: lint, test and build pass.",
+    "after": ["frontend-ts-core"]
+  },
+  {
+    "id": "frontend-ts-pages",
+    "title": "Convert pages, entry point and config, and remove the JavaScript bridge",
+    "description": "Convert frontend/src/pages and their tests, App, main, vite.config and eslint.config to TypeScript (add jiti if ESLint needs it to load eslint.config.ts). Update index.html to load src/main.tsx. Remove allowJs. Acceptance: lint, test and build pass and 'git ls-files frontend' lists no .js, .jsx or .mjs file.",
+    "after": ["frontend-ts-components"]
+  },
+  {
+    "id": "typescript-docs",
+    "title": "Verify the conversion and update the language rules",
+    "description": "Confirm 'git ls-files frontend bruno e2e' lists no .js, .jsx or .mjs file and that no any, ts-ignore or ts-expect-error exists. Replace every 'JavaScript only' statement in CLAUDE.md, README.md and docs/ with the TypeScript rule, and fix file names and commands that changed. Do not edit factory/. Acceptance: all frontend, bruno and e2e scripts pass.",
+    "after": ["bruno-typescript", "e2e-typescript", "frontend-ts-pages"]
+  }
+]

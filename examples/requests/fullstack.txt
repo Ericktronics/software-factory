@@ -1,0 +1,75 @@
+agents: 2
+budget: 30
+deliver: pr
+
+Turn this Django inventory API into a tested, documented full-stack app: a React frontend,
+a generated Bruno collection, backend and frontend unit tests, end-to-end tests and docs.
+
+Rules for every task:
+- Follow the repository CLAUDE.md. Follow SOLID, KISS and DRY. Prefer the simplest design. Add no
+  dependency or abstraction without a present need. Keep the app dependency direction.
+- JavaScript only for frontend, bruno and e2e (no TypeScript). Node 24. ES modules.
+- Every directory with a package.json commits its package-lock.json and has its own .gitignore
+  for node_modules and generated output. Do not edit the root .gitignore for these.
+- No secrets or real passwords in git. The backend enforces permissions; the UI only mirrors them.
+- Never use dangerouslySetInnerHTML. Never weaken existing throttling or permissions.
+- Never start a long-running server in the foreground. Test commands must exit on their own.
+- Touch only the files your task needs. Reviewers reject changes that break any rule here.
+
+--- plan ---
+[
+  {
+    "id": "backend-auth-endpoints",
+    "title": "Add current-user and logout endpoints and a configurable database path",
+    "description": "1) In catalog/api/views.py, next to LoginView, add two small APIViews. CurrentUserView: GET returns {username, is_staff, can_record_movement}, where can_record_movement is request.user.has_perm('catalog.add_stockmovement'). LogoutView: POST deletes the caller's auth token if one exists and returns 204. Both require login (the default permission). Add a serializer for the user response in catalog/api/serializers.py and use drf_spectacular extend_schema on both views so schema validation has no warnings. 2) Register them in config/api_urls.py as auth/me/ and auth/logout/ next to auth/token/. 3) In config/settings.py make the SQLite file configurable with env_str('SQLITE_PATH', str(BASE_DIR / 'db.sqlite3')); keep the transaction_mode option. Add a commented SQLITE_PATH line to .env.example. 4) Add tests in a new file catalog/tests/test_auth.py using common.testing.BaseAPITestCase and make_user: anonymous gets 401; staff, plain user and a user with the permission get the right flags; after logout the same token is rejected. Acceptance: all repository checks pass.",
+    "after": []
+  },
+  {
+    "id": "bruno-generator",
+    "title": "Generate a Bruno collection from the OpenAPI schema",
+    "description": "Create bruno/ with package.json (type module, private, no runtime dependencies), a .gitignore, generate.mjs and the generated collection in bruno/collection/. generate.mjs runs 'uv run python ../manage.py spectacular --format openapi-json --file <temp file>' with execFileSync, then writes: collection/bruno.json ({version:'1', name:'Inventory API', type:'collection'}); collection/environments/local.bru with vars baseUrl: http://127.0.0.1:8000, username: and password: left empty, plus a 'vars:secret [ token ]' block; one folder per resource and one .bru file per operation with meta {name, type: http, seq}, the method block with url {{baseUrl}}<path>, path parameters written as :id with a params:path block, a headers block 'Authorization: Token {{token}}' for every request except auth/token, and a JSON body example for operations with a request body. The auth/token request sends {{username}} and {{password}} and has a script:post-response block: bru.setEnvVar('token', res.body.token). Output must be deterministic: sort paths and methods, no timestamps. Scripts: 'generate' rewrites bruno/collection (remove only that generated folder first); 'check' generates into a temp directory, compares file lists and contents with bruno/collection, prints differing files and exits 1 on any difference. Commit the generated collection and package-lock.json. Add a short bruno/README.md saying never to edit the collection by hand. Acceptance: 'npm run check' passes, and fails if a collection file is changed.",
+    "after": ["backend-auth-endpoints"]
+  },
+  {
+    "id": "frontend-foundation",
+    "title": "Create the React app with authentication, API client, layout and routes",
+    "description": "Create frontend/ with Vite and React, writing files by hand (do not run interactive scaffolding). Dependencies: react, react-dom, react-router-dom. Dev: vite, @vitejs/plugin-react, vitest, jsdom, @testing-library/react, @testing-library/user-event, @testing-library/jest-dom, eslint, @eslint/js, eslint-plugin-react-hooks, globals. Scripts: dev (vite), lint (eslint .), test (vitest run), build (vite build). vite.config.js proxies /api to process.env.VITE_API_TARGET or http://127.0.0.1:8000, so CORS stays closed; configure vitest with jsdom there. src/api/client.js: one fetch wrapper with credentials: 'omit' (avoids session-cookie CSRF), adds 'Authorization: Token ...', parses JSON, and throws an ApiError carrying status, code and detail from {code, detail}, or the DRF field errors; a 401 clears the token and returns the user to login. Store the token in sessionStorage in one module only. Auth: POST /api/v1/auth/token/ (show a clear message on 429 throttling), then GET /api/v1/auth/me/ for {username, is_staff, can_record_movement}; logout calls POST /api/v1/auth/logout/ then clears the token. Provide an auth context, a protected route, a layout with navigation, a login page, shared Loading, ErrorMessage, EmptyState and Pagination components, and a small hook for loading data. Wire ALL routes now to placeholder page files so later tasks only replace their own files: /login, /items, /items/:id, /items/new, /items/:id/edit, /low-stock, /categories, /suppliers. Write tests for the client error handling and the login page. Acceptance: npm run lint, test and build pass.",
+    "after": ["backend-auth-endpoints"]
+  },
+  {
+    "id": "frontend-items-read",
+    "title": "Item list, item detail, record movement and low-stock screens",
+    "description": "Replace the placeholder pages for /items, /items/:id and /low-stock. Do not edit the other pages. Lists return {count, next, previous, results}; page_size defaults to 20. Item list: GET /api/v1/items/ with search, category, is_active, min_price, max_price, ordering (name, -name, price, -price, stock, -stock) and page, kept in the URL query string; mark items where is_low_stock is true. Item detail: GET /api/v1/items/{id}/ plus its ledger from GET /api/v1/movements/?item={id} with pagination. Record movement form, shown only if can_record_movement: POST /api/v1/items/{id}/movements/ with kind (receive, issue, adjust), quantity (positive for receive and issue, signed for adjust), note (required for adjust) and supplier (only for receive, choose from active suppliers). Show API errors, including 409 insufficient_stock and field errors, and refresh stock and ledger on success. Low stock page: GET /api/v1/items/low-stock/. Show a 'New item' link and an 'Edit' link only to staff. Handle loading, empty and error states. Use the shared components and API client from the foundation. Add Vitest and Testing Library tests, including permission-based visibility and the over-issue error. Acceptance: lint, test and build pass.",
+    "after": ["frontend-foundation"]
+  },
+  {
+    "id": "frontend-catalog-admin",
+    "title": "Categories and suppliers screens",
+    "description": "Replace the placeholder pages for /categories and /suppliers. Do not edit item pages. Categories (/api/v1/categories/): list with search, ordering and pagination showing item_count; staff can create, edit and delete; show the 409 'protected' error when a used category is deleted. Suppliers (/api/v1/suppliers/): fields name, email, phone, is_active; list with search, is_active filter and pagination; staff can create and edit, and retire by setting is_active false; show duplicate-name field errors. Non-staff users see read-only screens. Always send JSON bodies. Share form and table code between the two pages only where it removes real duplication. Add Vitest and Testing Library tests for staff and non-staff views and one API error. Acceptance: lint, test and build pass.",
+    "after": ["frontend-foundation"]
+  },
+  {
+    "id": "frontend-item-editing",
+    "title": "Create and edit items",
+    "description": "Replace the placeholder pages for /items/new and /items/:id/edit with one shared item form. Fields: sku, name, description, category (select from /api/v1/categories/), price (string decimal, minimum 0), reorder_level, is_active. stock is read-only and never sent. POST /api/v1/items/ to create, PATCH /api/v1/items/{id}/ to edit. Show DRF field errors next to fields. Non-staff users who open these URLs see a 'not allowed' message. Add tests for validation errors, a successful save and the non-staff case. Acceptance: lint, test and build pass.",
+    "after": ["frontend-items-read"]
+  },
+  {
+    "id": "e2e-tests",
+    "title": "Playwright end-to-end tests on a temporary database",
+    "description": "Create e2e/ with package.json depending on @playwright/test pinned to exactly 1.65.2 (the browser is already installed; do not download other browsers), script test (playwright test), .gitignore, playwright.config.js (Chromium only, headless, workers 1) and a start-backend.mjs. Use fixed uncommon ports: backend 8765, frontend 5273. The backend script creates a temp directory, sets SQLITE_PATH inside it, sets DJANGO_SECRET_KEY and DJANGO_DEBUG=true if missing, runs migrate and seed_demo with 'uv run python manage.py' from the repository root, creates a staff superuser, a clerk in the 'Stock clerk' group and a plain viewer with a password generated at run time (set process.env.E2E_PASSWORD ||= random in the config so every process shares it), then starts runserver on 8765 with --noreload. Never touch db.sqlite3. playwright.config.js starts both servers through webServer with reuseExistingServer false, passing VITE_API_TARGET=http://127.0.0.1:8765 to 'npm run dev -- --port 5273 --strictPort' in ../frontend; run npm ci there first if node_modules is missing. IMPORTANT: login is throttled to 5 per minute. Use the UI login form at most 3 times in the whole suite (success then logout, wrong password, and one more only if needed). For all other tests obtain tokens with 'manage.py drf_create_token <user>' against the temp database and put them into sessionStorage with page.addInitScript. Cover: login and logout, failed login, browsing and searching items, recording a movement and seeing stock change, an over-issue being rejected, and a viewer who sees no edit or record controls and gets 403 from the API. Acceptance: 'npm ci && npm test' in e2e/ passes twice in a row and leaves git status clean.",
+    "after": ["frontend-item-editing", "frontend-catalog-admin"]
+  },
+  {
+    "id": "security-review",
+    "title": "Security and code quality pass",
+    "description": "Review everything added in this run (find it with git log --author=factory). Check: token handling, no secrets in git, no dangerouslySetInnerHTML, no CORS opening, permissions enforced by the backend with tests, throttling unchanged, no duplicated logic or needless abstraction, no N+1 queries. Run 'npm audit' in frontend, e2e and bruno; fix high and critical findings with compatible updates, but keep @playwright/test at 1.65.2. Fix real problems with a test for each behaviour change. Write docs/security.md: threats, controls, the sessionStorage token XSS trade-off, accepted audit findings and open risks. Acceptance: all repository, frontend, bruno and e2e checks pass.",
+    "after": ["e2e-tests", "bruno-generator"]
+  },
+  {
+    "id": "documentation",
+    "title": "Document architecture, authentication, testing and setup",
+    "description": "Write from the code; verify every claim and command. docs/architecture.md: components, request flow, stock ledger, app dependency rules, frontend structure, with Mermaid diagrams. docs/authentication.md: token and session auth, the auth/token, auth/me and auth/logout endpoints, roles (anonymous, signed in, staff, catalog.add_stockmovement), login throttling, that tokens do not expire, logout deletes the token for all devices, known limits, and what moving to OAuth 2.0 would take (describe only). docs/testing.md: how to run backend, frontend, end-to-end and Bruno checks. Update README.md (setup for backend and frontend, new endpoints, links to docs) and CLAUDE.md (commands and short architecture notes for frontend, e2e and bruno, keeping the existing text and its factory section). Do not change code. Acceptance: all checks pass and every documented command exists.",
+    "after": ["security-review"]
+  }
+]

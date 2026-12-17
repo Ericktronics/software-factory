@@ -1,0 +1,15 @@
+agents: 2
+budget: 1
+deliver: pr
+
+Document the throttling limits of the API in the README.
+
+--- plan ---
+[
+  {
+    "id": "readme-throttling",
+    "title": "Document API throttling in the README",
+    "description": "Edit only README.md. Add a short 'Rate limits' section listing the anon, user and login rates. Read them from REST_FRAMEWORK in config/settings.py, and find where the login rate is applied before describing it. Acceptance: every stated rate matches the code; no other file changes.",
+    "after": []
+  }
+]

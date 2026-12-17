@@ -1,0 +1,43 @@
+agents: auto
+budget: 10
+deliver: merge
+model: claude-sonnet-5-5
+
+Fix the remaining visual defects in the frontend and one confusing block in the documentation.
+
+Rules for every task:
+- Edit only the files your task names, so that tasks can run side by side.
+- Keep the existing design tokens: no new colours, fonts, shadows, gradients or dependencies.
+- Keep accessible roles, labels and visible texts. Never weaken or delete a test.
+- For UI tasks, "done" needs evidence: run 'npm ci' in frontend/ and e2e/, then 'npm run screenshots'
+  in e2e/, open the PNG files named in your task with the Read tool, and state in your submit
+  summary what you saw in each. A reviewer repeats this before approving and rejects the task if
+  the defect is still visible.
+
+--- plan ---
+[
+  {
+    "id": "items-narrow",
+    "title": "Keep stock and the low-stock badge visible on narrow screens",
+    "description": "Edit only frontend/src/components/ItemTable.tsx and frontend/src/styles/lists.css. At 375px the items table pushes Stock and the Low stock badge off screen. Below 600px hide the Category and Price columns (give their th and td a class and hide it in a media query), let the Name cell wrap and keep the SKU on one line, so that SKU, Name, Stock and Status all fit without horizontal scrolling at 375px. Desktop is unchanged. Check items-375.png, low-stock-375.png and items-1280.png.",
+    "after": []
+  },
+  {
+    "id": "forms-and-summary",
+    "title": "Accent checkbox and no orphan cell in the item summary",
+    "description": "Edit only frontend/src/styles/base.css and frontend/src/styles/item-pages.css. The checkbox renders in the browser's blue: set accent-color to var(--color-accent) on checkboxes. The seven facts in .item-summary leave Status alone beside empty space: lay the list out with flex-wrap, each cell 'flex: 1 1 140px', keeping the 1px dividers, so every row is filled at both widths. Check items-new-1280.png, item-detail-1280.png and item-detail-375.png.",
+    "after": []
+  },
+  {
+    "id": "login-identity",
+    "title": "Name the application on the sign-in page",
+    "description": "Edit only frontend/src/pages/LoginPage.tsx, frontend/src/pages/LoginPage.test.tsx and a new file frontend/src/styles/login.css imported by LoginPage.tsx. Add the application name 'Inventory' as a short line above the 'Sign in' heading, and place the whole block in the vertical middle of the viewport (it may keep left aligned text, max width 360px, full width with page padding on small screens). No tagline or extra copy. Add a test that the name is shown. Check login-1280.png and login-375.png.",
+    "after": []
+  },
+  {
+    "id": "docs-check-commands",
+    "title": "Make the documented check commands safe to paste",
+    "description": "Edit only README.md, CLAUDE.md and docs/testing.md. Blocks with several lines such as 'cd frontend && ...' followed by 'cd bruno && ...' fail when pasted together, because each cd assumes the repository root. Wrap each such line in parentheses so it runs in a subshell, and say that the commands run from the repository root. Verify by pasting each block into 'bash -e' from the repository root (skip commands that start servers).",
+    "after": []
+  }
+]

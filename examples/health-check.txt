@@ -1,0 +1,6 @@
+agents: 2
+budget: 3
+deliver: branch
+
+Add a GET /health endpoint that returns { "status": "ok" } and the process uptime in seconds.
+Cover it with a unit test.

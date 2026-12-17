@@ -1,0 +1,5 @@
+agents: 2
+budget: 1
+deliver: branch
+
+Add a "Usage" section to README.md that says how to run the project.
