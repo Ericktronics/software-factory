@@ -34,8 +34,8 @@ the base commit, or the factory's `templates/pull_request_template.md` when ther
 Containers never get GitHub access. A `--fake` run never opens one.
 
 `deliver: merge` opens the pull request and merges it once the gates and the pull request's CI
-checks pass, **with nobody reviewing the diff**. It merges with `gh pr merge --admin`, so your GitHub
-login must be allowed to bypass the rules on the base branch. It only starts from a clean checkout
+checks pass, **with nobody reviewing the diff**. It merges with a plain `gh pr merge`, so branch rules such as a
+required review still apply and make the merge fail. It only starts from a clean checkout
 of the base branch that matches `origin/<base>`, and fast-forwards that checkout after merging.
 Gates cannot judge design or whether every acceptance criterion was met.
 

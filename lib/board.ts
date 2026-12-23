@@ -254,10 +254,18 @@ export function claimNext(
     (sum, c) => sum + c.allotUsd,
     0,
   );
-  const allotUsd = Math.min(
-    sessionUsd,
-    state.budgetUsd - state.spentUsd - reserved,
-  );
+  const left = state.budgetUsd - state.spentUsd - reserved;
+  // Split what is left among the sessions that could start now, so the first one cannot take it
+  // all. Never below the minimum, or a small remainder would be offered to nobody.
+  const ready = state.tasks.filter(
+    (t) =>
+      t.state === "review" ||
+      (t.state === "open" &&
+        t.after.every((id) => findTask(state, id).state === "done")),
+  ).length;
+  const idle = state.expectedAgents - Object.keys(state.claims).length;
+  const share = left / Math.max(1, Math.min(idle, ready));
+  const allotUsd = Math.min(sessionUsd, left, Math.max(share, MIN_SESSION_USD));
   if (allotUsd < MIN_SESSION_USD) return null;
   const take = (claim: Claim) => (state.claims[agent] = claim);
 

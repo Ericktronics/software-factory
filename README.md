@@ -11,6 +11,8 @@ committed `.factory/config.json` in the target. See `docs/design.md`.
 Documentation: `docs/architecture.md` (diagrams), `docs/erd.md` (database design), `docs/design.md`,
 `docs/postgres.md`, `docs/request-format.md`.
 
+Working on the factory itself? Project rules and layout for coding agents are in [`AGENTS.md`](AGENTS.md).
+
 ## Requirements
 
 | Needed for | What |

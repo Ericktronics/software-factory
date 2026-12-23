@@ -13,5 +13,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["factory.ts", "tui.ts", "lib", "agent", "test"]
+  "include": ["factory.ts", "tui.ts", "host", "lib", "agent", "test"]
 }
