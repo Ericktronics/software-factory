@@ -2,249 +2,78 @@
 // Plain ANSI and raw stdin, no dependencies. Each job is a child `factory.ts run`.
 // Layout follows lazygit and k9s: titled panels that stay in place, one focused panel,
 // a contextual key footer and `?` for the rest. NO_COLOR is honoured.
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { CONTINUE_MIDDLE, CONTINUE_PREFIX } from "./lib/pr.ts";
+import { describeTarget, factoryRoot, loadRunTarget } from "./lib/target.ts";
+import { composeRequest, MODELS, newForm, type Form } from "./host/form.ts";
 import {
-  baseBranchOf,
-  describeTarget,
-  loadProjectConfig,
-  loadRunTarget,
-} from "./lib/target.ts";
+  inboxDir,
+  nextRequest,
+  processedDir,
+  takeRequest,
+} from "./host/inbox.ts";
+import {
+  continuation,
+  loadJobs,
+  pastRuns,
+  saveJobs,
+  type Entry,
+  type State,
+} from "./host/jobs.ts";
+import {
+  gitIn,
+  missing,
+  preflight,
+  projectSettings,
+  succeeds,
+  type Check,
+} from "./host/preflight.ts";
+import { DELIVERIES, parseRequest } from "./host/request.ts";
+import {
+  box,
+  bold,
+  clean,
+  clip,
+  dim,
+  pad,
+  paint,
+  vlen,
+  wrap,
+} from "./host/screen.ts";
 
-const here = import.meta.dirname;
-const IMAGE = process.env.FACTORY_IMAGE || "software-factory";
 // The repository the jobs work on. Set by start(), before anything is drawn.
 let root = "";
 let targetSpec = "";
-const DELIVERIES = ["none", "branch", "pr", "merge"];
+const git = (...args: string[]) => gitIn(root, ...args);
 const KEEP = 500;
+
 const MIN_COLS = 60;
+
 const MIN_ROWS = 14;
+
 const SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
 
-export interface Form {
-  request: string;
-  agents: string;
-  budget: string;
-  // "" keeps the model from config.json.
-  model: string;
-  deliver: string;
-}
-export const newForm = (): Form => ({
-  request: "",
-  agents: "auto",
-  budget: "5",
-  model: "",
-  deliver: "pr",
-});
-// What the model picker offers. A bigger model costs more per task and may need fewer retries.
-export const MODELS = [
-  { label: "default", id: "" },
-  { label: "haiku", id: "claude-haiku-5-5" },
-  { label: "sonnet", id: "claude-sonnet-5-5" },
-  { label: "opus", id: "claude-opus-5-5" },
-];
-// Single line only: a pasted newline would arrive as Enter and submit the form.
-export const composeRequest = (f: Form) =>
-  `agents: ${f.agents.trim() || "auto"}\nbudget: ${f.budget.trim() || "5"}\n` +
-  `${f.model ? `model: ${f.model}\n` : ""}deliver: ${f.deliver}\n\n${f.request.trim()}\n`;
-
-// What one job needs from the machine. `needs` says whether a check matters for that job.
-export interface Plan {
-  fake: boolean;
-  deliver: string;
-}
-export interface Check {
-  label: string;
-  ok: boolean;
-  fix: string;
-  // A key in the UI that fixes it, shown beside the row.
-  key?: { key: string; action: string };
-  needs: (plan: Plan) => boolean;
-}
-const always = () => true;
-const run = (cmd: string, args: string[]) =>
-  spawnSync(cmd, args, { stdio: "ignore", timeout: 8000 }).status === 0;
-const gitIn = (dir: string, ...args: string[]) =>
-  spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" }).stdout.trim();
-const git = (...args: string[]) => gitIn(root, ...args);
-// The project's settings at the commit a new run would start from.
-const projectSettings = () => loadProjectConfig(root, git("rev-parse", "HEAD"));
-
-// The folder the UI watches for dropped requests. Made if it is missing, as `watch` does.
-function inboxReady() {
-  const inbox = path.join(here, "inbox");
-  try {
-    fs.mkdirSync(inbox, { recursive: true });
-    fs.accessSync(inbox, fs.constants.R_OK | fs.constants.W_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function preflight(): Check[] {
-  const envFile = path.join(here, ".env");
-  const hasEnv = fs.existsSync(envFile);
-  if (hasEnv) process.loadEnvFile(envFile);
-  const check = (
-    label: string,
-    ok: boolean,
-    fix: string,
-    needs: Check["needs"] = always,
-    key?: Check["key"],
-  ): Check => ({ label, ok, fix, needs, ...(key && { key }) });
-  const publishes = (p: Plan) =>
-    !p.fake && (p.deliver === "pr" || p.deliver === "merge");
-  return [
-    check(
-      "Node 24+",
-      Number(process.versions.node.split(".")[0]) >= 24,
-      "Install Node 24 or newer (nvm install 24).",
-    ),
-    check(
-      "git repository",
-      run("git", ["-C", root, "rev-parse", "HEAD"]),
-      "Run from a git checkout with at least one commit.",
-    ),
-    check(
-      "inbox folder",
-      inboxReady(),
-      "inbox/ is watched for .txt requests: create it and make it writable (mkdir -p inbox).",
-    ),
-    check(
-      "target settings",
-      (() => {
-        try {
-          projectSettings();
-          return true;
-        } catch {
-          return false;
-        }
-      })(),
-      "Create settings/<folder>-<hash>.json in the factory, with at least the gates (or run init).",
-    ),
-    check(
-      "docker running",
-      run("docker", ["info"]),
-      "Install Docker and start it (Docker Desktop).",
-    ),
-    check(
-      "image built",
-      run("docker", ["image", "inspect", IMAGE]),
-      "Press b to build the image.",
-      always,
-      { key: "b", action: "build image" },
-    ),
-    check(".env", hasEnv, "Run: cp .env.example .env", (p) => !p.fake),
-    check(
-      "API key or token",
-      Boolean(
-        process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_CODE_OAUTH_TOKEN,
-      ),
-      "Set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN in .env (a token: claude setup-token).",
-      (p) => !p.fake,
-    ),
-    check(
-      "gh installed",
-      run("gh", ["--version"]),
-      "Install the GitHub CLI (brew install gh).",
-      publishes,
-    ),
-    check(
-      "gh logged in",
-      run("gh", ["auth", "status"]),
-      "Press g to run gh auth login.",
-      publishes,
-      { key: "g", action: "gh login" },
-    ),
-    check(
-      "base branch clean and synced",
-      git("status", "--porcelain") === "" &&
-        git("rev-parse", "HEAD") ===
-          git("rev-parse", `origin/${baseBranchOf(root)}`),
-      "For deliver: merge, check out the base branch, commit or stash changes, then git pull.",
-      (p) => !p.fake && p.deliver === "merge",
-    ),
-  ];
-}
-export const missing = (checks: Check[], plan: Plan) =>
-  checks.filter((c) => !c.ok && c.needs(plan));
-
-// --- drawing helpers. Text is clipped and wrapped while it is still plain, then painted.
-const COLOR = !process.env.NO_COLOR;
-const paint = (code: string, text: string) =>
-  COLOR && text ? `\x1b[${code}m${text}\x1b[0m` : text;
-const bold = (t: string) => paint("1", t);
-const dim = (t: string) => paint("90", t);
-const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
-export const vlen = (s: string) => s.replace(ANSI, "").length;
-const pad = (s: string, width: number) =>
-  s + " ".repeat(Math.max(0, width - vlen(s)));
-const clip = (s: string, width: number) =>
-  s.length > width ? `${s.slice(0, Math.max(0, width - 1))}…` : s;
-export const wrap = (line: string, width: number) =>
-  line.match(new RegExp(`.{1,${Math.max(1, width)}}`, "g")) ?? [""];
-const clean = (s: string) =>
-  s.replace(ANSI, "").replace(/[\x00-\x08\x0b-\x1f]/g, " ");
-
-// A rounded panel with its title in the top border. Always exactly w columns by h rows.
-export function box(
-  title: string,
-  rows: string[],
-  w: number,
-  h: number,
-  color: string,
-) {
-  const head = clip(title, w - 6);
-  const top =
-    paint(color, "╭─ ") +
-    bold(head) +
-    paint(color, ` ${"─".repeat(Math.max(0, w - 5 - head.length))}╮`);
-  const edge = paint(color, "│");
-  const inner = Array.from({ length: h - 2 }, (_, i) => rows[i] ?? "");
-  return [
-    top,
-    ...inner.map((row) => `${edge} ${pad(row, w - 4)} ${edge}`),
-    paint(color, `╰${"─".repeat(w - 2)}╯`),
-  ];
-}
-
-type State = "queued" | "running" | "done" | "failed";
-interface Entry {
-  title: string;
-  file: string;
-  state: State;
-  fake: boolean;
-  id?: string;
-  log: string[];
-  // Rows scrolled up from the newest output; 0 follows the tail.
-  scroll: number;
-  // Set when a finished run left tasks undone: what a follow-up request needs to say.
-  resume?: { request: string; todo: string[]; title: string };
-  startedAt?: number;
-  endedAt?: number;
-  child?: ChildProcess;
-}
 const STATE_COLOR: Record<State, string> = {
   queued: "90",
   running: "33",
   done: "32",
   failed: "31",
 };
+
 const FIELDS = ["request", "agents", "budget", "model", "deliver"] as const;
 
 const mark = (state: State) =>
   state === "running"
     ? (SPINNER[Math.floor(Date.now() / 120) % SPINNER.length] ?? "●")
     : { queued: "○", done: "✓", failed: "✗" }[state];
+
 const clock = (e: Entry) => {
   if (!e.startedAt) return "";
   const s = Math.floor(((e.endedAt ?? Date.now()) - e.startedAt) / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
+
 const lineColor = (line: string) =>
   /\b(error|failed|fail)\b|✗|^exit [1-9]/i.test(line)
     ? "31"
@@ -254,134 +83,6 @@ const lineColor = (line: string) =>
         ? "1"
         : "";
 
-// Reads a finished run's report.md and, when tasks are left, writes the follow-up request:
-// the original request, the tasks still to do, and the reviewers' last words on each.
-export function continuation(report: string) {
-  const original = /^## Request\n\n([\s\S]*?)\n\n## /m
-    .exec(report)?.[1]
-    ?.trim();
-  const left = [...report.matchAll(/^- (\S+) \[(\w+)\] (.+)$/gm)].filter(
-    (m) => m[2] !== "done",
-  );
-  if (!original || !left.length) return undefined;
-  const feedback = left.flatMap(([, id = ""]) => {
-    const safe = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const notes = [
-      ...report.matchAll(
-        new RegExp(`sent back \\(\\w+\\): ${safe}: (.*)$`, "gm"),
-      ),
-    ];
-    const last = notes.at(-1)?.[1];
-    return last ? [`Reviewer feedback on ${id}: ${last}`] : [];
-  });
-  const request = [
-    `${CONTINUE_PREFIX}${original}`,
-    `${CONTINUE_MIDDLE.trim()} Still to do: ${left.map((m) => `${m[1]} (${m[3]})`).join("; ")}.`,
-    ...feedback,
-  ]
-    .join(" ")
-    .replace(/\s+/g, " ");
-  return { request, todo: left.map((m) => m[3] ?? ""), title: original };
-}
-
-// Runs from earlier sessions that left tasks undone, newest last. The report on disk is all
-// that is needed to continue one, so it does not matter that this session did not start it.
-export function pastRuns(runsDir: string, limit = 10): Entry[] {
-  let ids: string[];
-  try {
-    ids = fs.readdirSync(runsDir).filter((id) => /^\d{14}$/.test(id));
-  } catch {
-    return [];
-  }
-  return ids
-    .sort()
-    .reverse()
-    .flatMap((id): Entry[] => {
-      try {
-        const report = fs.readFileSync(
-          path.join(runsDir, id, "report.md"),
-          "utf8",
-        );
-        const resume = continuation(report);
-        if (!resume) return [];
-        const summary = (report.split("## Commits")[0] ?? "")
-          .split("\n")
-          .map((line) => line.replace(/^#+ /, ""))
-          .filter(Boolean);
-        return [
-          {
-            title: resume.title.slice(0, 60),
-            file: "",
-            state: "failed",
-            fake: false,
-            id,
-            scroll: 0,
-            log: [
-              "From an earlier session. Press u to continue it.",
-              "",
-              ...summary,
-            ],
-            resume,
-          },
-        ];
-      } catch {
-        return []; // no report yet: the run was killed or is still going
-      }
-    })
-    .slice(0, limit)
-    .reverse();
-}
-
-const SAVED_JOBS = 50;
-const SAVED_LOG = 200;
-
-// Jobs survive a restart in one small file. Written to a temp file and renamed, so a crash
-// never leaves half a file. Child handles and scroll positions are not state worth keeping.
-export function saveJobs(file: string, entries: Entry[]) {
-  const keep = entries.slice(-SAVED_JOBS).map((e) => ({
-    title: e.title,
-    file: e.file,
-    state: e.state,
-    fake: e.fake,
-    id: e.id,
-    log: e.log.slice(-SAVED_LOG),
-    resume: e.resume,
-    startedAt: e.startedAt,
-    endedAt: e.endedAt,
-  }));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(`${file}.tmp`, JSON.stringify(keep));
-  fs.renameSync(`${file}.tmp`, file);
-}
-
-// Saved jobs plus unfinished runs found on disk that the file does not know. A job saved as
-// queued or running was cut off by quitting, so it comes back as failed.
-export function loadJobs(file: string, past: Entry[]): Entry[] {
-  let saved: Entry[] = [];
-  try {
-    const raw: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (Array.isArray(raw))
-      saved = raw
-        .filter((e): e is Entry => typeof e?.title === "string")
-        .map((e) => {
-          const cut = e.state === "queued" || e.state === "running";
-          return {
-            ...e,
-            scroll: 0,
-            log: Array.isArray(e.log) ? e.log : [],
-            state: cut ? "failed" : e.state,
-            ...(cut && { endedAt: e.endedAt ?? Date.now() }),
-          };
-        });
-  } catch {
-    // no file yet, or unreadable: start from what is on disk
-  }
-  for (const e of saved)
-    if (e.state === "failed" && !e.endedAt) e.endedAt = Date.now();
-  const known = new Set(saved.map((e) => e.id).filter(Boolean));
-  return [...past.filter((e) => !known.has(e.id)), ...saved];
-}
-
 export function start(target?: string) {
   if (!process.stdin.isTTY || !process.stdout.isTTY)
     throw new Error("start needs an interactive terminal");
@@ -389,10 +90,10 @@ export function start(target?: string) {
   root = found.dir;
   targetSpec = found.source;
   const out = process.stdout;
-  const jobsFile = path.join(here, "runs", "jobs.json");
+  const jobsFile = path.join(factoryRoot, "runs", "jobs.json");
   const entries: Entry[] = loadJobs(
     jobsFile,
-    pastRuns(path.join(here, "runs")),
+    pastRuns(path.join(factoryRoot, "runs")),
   );
   const save = () => {
     try {
@@ -401,7 +102,7 @@ export function start(target?: string) {
       // saving is a convenience: never take the UI down for it
     }
   };
-  let checks = preflight();
+  let checks = preflight(root);
   let checkedAt = Date.now();
   // What the user typed when setup blocked the submit, so a fix does not cost the text.
   let draft: Form | undefined;
@@ -705,7 +406,7 @@ export function start(target?: string) {
       next.endedAt = Date.now();
       try {
         const report = fs.readFileSync(
-          path.join(here, "runs", next.id ?? "", "report.md"),
+          path.join(factoryRoot, "runs", next.id ?? "", "report.md"),
           "utf8",
         );
         const resume = continuation(report);
@@ -723,7 +424,7 @@ export function start(target?: string) {
   function exec(entry: Entry, args: string[], done?: (code: number) => void) {
     const child = spawn(
       process.execPath,
-      [path.join(here, "factory.ts"), ...args],
+      [path.join(factoryRoot, "factory.ts"), ...args],
       { stdio: ["ignore", "pipe", "pipe"] },
     );
     if (args[0] === "run") entry.child = child;
@@ -744,7 +445,7 @@ export function start(target?: string) {
   }
 
   function recheck() {
-    checks = preflight();
+    checks = preflight(root);
     branch = git("rev-parse", "--abbrev-ref", "HEAD");
     const todo = missing(checks, { fake, deliver: setupDeliver });
     note(
@@ -757,7 +458,7 @@ export function start(target?: string) {
   function submit() {
     if (!form) return;
     const values = form.values;
-    checks = preflight();
+    checks = preflight(root);
     const todo = missing(checks, { fake, deliver: values.deliver });
     if (todo.length) {
       draft = values;
@@ -770,67 +471,53 @@ export function start(target?: string) {
     }
     const text = composeRequest(values);
     // Validate with the same parser `run` uses, so errors show here and not after a launch.
-    import("./factory.ts")
-      .then(({ parseRequest }) => {
-        parseRequest(text, projectSettings());
-        const dir = path.join(here, "inbox", "processed");
-        fs.mkdirSync(dir, { recursive: true });
-        const file = path.join(dir, `${Date.now()}-tui.txt`);
-        fs.writeFileSync(file, text);
-        entries.push({
-          title: values.request.trim().slice(0, 60),
-          file,
-          state: "queued",
-          fake,
-          scroll: 0,
-          log: [`queued: deliver ${values.deliver}`],
-        });
-        selected = entries.length - 1;
-        save();
-        form = undefined;
-        draft = undefined;
-        setupDeliver = "pr";
-        pump();
-        draw();
-      })
-      .catch((error: unknown) => {
-        if (form)
-          form.error = error instanceof Error ? error.message : String(error);
-        draw();
+    try {
+      parseRequest(text, projectSettings(root));
+      fs.mkdirSync(processedDir, { recursive: true });
+      const file = path.join(processedDir, `${Date.now()}-tui.txt`);
+      fs.writeFileSync(file, text);
+      entries.push({
+        title: values.request.trim().slice(0, 60),
+        file,
+        state: "queued",
+        fake,
+        scroll: 0,
+        log: [`queued: deliver ${values.deliver}`],
       });
+      selected = entries.length - 1;
+      save();
+      form = undefined;
+      draft = undefined;
+      setupDeliver = "pr";
+      pump();
+      draw();
+    } catch (error) {
+      if (form)
+        form.error = error instanceof Error ? error.message : String(error);
+      draw();
+    }
   }
 
   // The same folder `watch` reads: a .txt dropped in inbox/ becomes a queued job. A file
   // is taken only once it has stopped changing, and moved first so a bad one is not retried.
-  let polling = false;
   let waiting = "";
-  async function pollInbox() {
-    if (polling || quitting || form) return;
-    polling = true;
+  function pollInbox() {
+    if (quitting || form) return;
     try {
-      const inbox = path.join(here, "inbox");
-      const name = fs
-        .readdirSync(inbox)
-        .sort()
-        .find(
-          (n) =>
-            n.endsWith(".txt") &&
-            Date.now() - fs.statSync(path.join(inbox, n)).mtimeMs > 3000,
-        );
+      const name = nextRequest();
       if (!name) return void (waiting = "");
-      const text = fs.readFileSync(path.join(inbox, name), "utf8");
-      const { parseRequest } = await import("./factory.ts");
+      const text = fs.readFileSync(path.join(inboxDir, name), "utf8");
       let job: ReturnType<typeof parseRequest> | undefined;
       let error = "";
       try {
-        job = parseRequest(text, projectSettings());
+        job = parseRequest(text, projectSettings(root));
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
       }
       // Setup problems are fixable, so the file stays where it is until they are.
       // preflight runs docker, so reuse a recent result instead of blocking the UI every poll.
       if (Date.now() - checkedAt > 10_000) {
-        checks = preflight();
+        checks = preflight(root);
         checkedAt = Date.now();
       }
       const todo = missing(checks, {
@@ -846,10 +533,7 @@ export function start(target?: string) {
         return;
       }
       waiting = "";
-      const dir = path.join(inbox, "processed");
-      fs.mkdirSync(dir, { recursive: true });
-      const file = path.join(dir, `${Date.now()}-${name}`);
-      fs.renameSync(path.join(inbox, name), file);
+      const file = takeRequest(name);
       entries.push({
         title: (job?.request ?? text).trim().replace(/\s+/g, " ").slice(0, 60),
         file,
@@ -870,8 +554,6 @@ export function start(target?: string) {
       pump();
     } catch {
       // the folder may be missing or a file may vanish mid-read: try again next time
-    } finally {
-      polling = false;
     }
   }
 
@@ -903,10 +585,12 @@ export function start(target?: string) {
     if (git("status", "--porcelain", "--untracked-files=no"))
       return note("Commit or stash your changes first, then press u again.");
     const name = `factory/${e.id}`;
-    if (!run("git", ["-C", root, "rev-parse", "--verify", "--quiet", name])) {
+    if (
+      !succeeds("git", ["-C", root, "rev-parse", "--verify", "--quiet", name])
+    ) {
       const made = spawnSync(
         process.execPath,
-        [path.join(here, "factory.ts"), "collect", e.id],
+        [path.join(factoryRoot, "factory.ts"), "collect", e.id],
         { encoding: "utf8" },
       );
       if (made.status !== 0)
@@ -1021,7 +705,7 @@ export function start(target?: string) {
       return recheck();
     } else if (key === "b")
       return foreground(process.execPath, [
-        path.join(here, "factory.ts"),
+        path.join(factoryRoot, "factory.ts"),
         "build",
       ]);
     else if (key === "g") return foreground("gh", ["auth", "login"]);
@@ -1040,7 +724,7 @@ export function start(target?: string) {
   setInterval(() => {
     if (entries.some((e) => e.state === "running")) draw();
   }, 150).unref();
-  setInterval(() => void pollInbox(), 2000).unref();
+  setInterval(() => pollInbox(), 2000).unref();
   process.stdin.setRawMode(true);
   process.stdin.resume();
   process.stdin.setEncoding("utf8");

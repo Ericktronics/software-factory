@@ -24,7 +24,8 @@ The target repo comes from `--target` or `FACTORY_TARGET`. There is no default, 
 
 | Path | Role |
 |---|---|
-| `factory.ts`, `tui.ts` | host side: commands, run setup, delivery, terminal UI |
+| `factory.ts`, `tui.ts` | host entry points: command line, terminal UI screen |
+| `host/` | host side: run setup, Docker, delivery, commands, preflight, UI parts. Not copied into the image |
 | `lib/` | shared code: board, target and settings (`target.ts`), request/PR helpers, `init`, `dblog.ts` (board to Postgres) |
 | `agent/` | runs inside the agent container: runner, `bus` command, hooks, final report |
 | `test/` | `node --test`; `fake-claude.ts` is the scripted agent used by `--fake` |

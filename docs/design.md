@@ -18,6 +18,7 @@ from what is **designed but not built**, so nobody has to guess which is which.
 ```text
 factory repo (this one)               target repo (any project)
   factory.ts, tui.ts   host CLI         code
+  host/                host modules
   agent/, lib/         run inside the   CLAUDE.md            how agents should work
                        agent container  .github/pull_request_template.md   optional
   Dockerfile           generic image    .factory/config.json  optional: gates, layout, env, limits

@@ -202,6 +202,21 @@ export function newRequestId() {
   return randomUUID();
 }
 
+// psql in the database container, as the factory user. Callers add their own flags.
+export const psqlArgs = (composeFile: string) => [
+  "compose",
+  "-f",
+  composeFile,
+  "exec",
+  "-T",
+  "db",
+  "psql",
+  "-U",
+  "factory",
+  "-d",
+  "factory",
+];
+
 // `read` returns a file of the run volume. The caller picks how: an exec into a running agent
 // while the run is live, a throwaway container once it has ended. The write goes to Postgres
 // through `docker compose exec`. Returns whether the sync worked.
@@ -219,22 +234,7 @@ export function syncRun(
     );
     execFileSync(
       "docker",
-      [
-        "compose",
-        "-f",
-        composeFile,
-        "exec",
-        "-T",
-        "db",
-        "psql",
-        "-q",
-        "-v",
-        "ON_ERROR_STOP=1",
-        "-U",
-        "factory",
-        "-d",
-        "factory",
-      ],
+      [...psqlArgs(composeFile), "-q", "-v", "ON_ERROR_STOP=1"],
       { input: sql, stdio: ["pipe", "ignore", "pipe"], timeout: 30_000 },
     );
     return true;

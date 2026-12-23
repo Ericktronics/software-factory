@@ -6,7 +6,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { renderPr } from "../lib/pr.ts";
 import { runGates } from "../agent/bus.ts";
-import { claimRunId, parseRequest } from "../factory.ts";
+import { parseRequest } from "../host/request.ts";
+import { claimRunId } from "../host/run-id.ts";
 import { runDir } from "../lib/target.ts";
 import { ATTRIBUTION } from "../lib/attribution.ts";
 import {

@@ -3,21 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseRequest, pickNames } from "../factory.ts";
+import { parseRequest } from "../host/request.ts";
+import { pickNames } from "../host/run.ts";
 import { renderPr, splitContinuation } from "../lib/pr.ts";
-import {
-  MODELS,
-  box,
-  composeRequest,
-  continuation,
-  missing,
-  newForm,
-  loadJobs,
-  pastRuns,
-  saveJobs,
-  vlen,
-  wrap,
-} from "../tui.ts";
+import { MODELS, composeRequest, newForm } from "../host/form.ts";
+import { box, vlen, wrap } from "../host/screen.ts";
+import { missing } from "../host/preflight.ts";
+import { continuation, loadJobs, pastRuns, saveJobs } from "../host/jobs.ts";
 
 test("the form defaults to a pull request and parses back", () => {
   const job = parseRequest(

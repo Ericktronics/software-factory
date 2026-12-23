@@ -12,7 +12,7 @@ flowchart LR
     you(["You"]) --> cli["Host: node factory.ts<br/>(Node 24, runs the TypeScript directly)"]
 
     subgraph factoryrepo ["Factory repo (git)"]
-        code["factory.ts, tui.ts, lib/, agent/"]
+        code["factory.ts, tui.ts, host/, lib/, agent/"]
         settings[("settings/name-hash.json<br/>git-ignored")]
         env[(".env<br/>token, DB password")]
     end
