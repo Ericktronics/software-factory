@@ -55,10 +55,24 @@ test("dependencies wait and authors do not review themselves", () => {
 test("the budget caps concurrent sessions", () => {
   const state = fresh(2, 1);
   setPlan(state, [tasks[0], { id: "c", title: "C", description: "c" }]);
-  assert.equal(claim(state, "agent-1", 1.5, say).allotUsd, 1);
-  assert.equal(claimNext(state, "agent-2", 1.5, say), null);
+  assert.equal(claim(state, "agent-1", 1.5, say).allotUsd, 0.5);
+  assert.equal(claim(state, "agent-2", 1.5, say).allotUsd, 0.5);
   endClaim(state, "agent-1", null, say);
-  assert.equal(state.spentUsd, 1);
+  assert.equal(state.spentUsd, 0.5);
+  assert.equal(claimNext(state, "agent-1", 1.5, say), null);
+});
+
+test("a remainder too small to split still goes to one session", () => {
+  const state = fresh(2, 0.15);
+  setPlan(state, [tasks[0], { id: "c", title: "C", description: "c" }]);
+  assert.equal(claim(state, "agent-1", 1.5, say).allotUsd, 0.1);
+  assert.equal(claimNext(state, "agent-2", 1.5, say), null);
+});
+
+test("a lone ready task gets the whole session budget", () => {
+  const state = fresh();
+  setPlan(state, tasks);
+  assert.equal(claim(state, "agent-1", 4, say).allotUsd, 4);
 });
 
 test("a dead agent loses its claim", () => {

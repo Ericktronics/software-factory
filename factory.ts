@@ -294,7 +294,7 @@ async function merge(id: string, url: string) {
   await waitForChecks(url, head);
   execFileSync(
     "gh",
-    ["pr", "merge", url, "--merge", "--admin", "--match-head-commit", head],
+    ["pr", "merge", url, "--merge", "--match-head-commit", head],
     { cwd: root, stdio: "inherit" },
   );
   // A URL target sits on a detached HEAD and is brought up to date by the next run.
@@ -532,58 +532,7 @@ async function run(file: string, { fake = false, target }: Flags = {}) {
   // A name identifies an agent everywhere: container, log file, messages and commits.
   const agents = pickNames(settings.agentNames, job.agents);
   const names = agents.map((agent) => `factory-${id}-${agent}`);
-  const stop = () => {
-    spawnSync("docker", ["rm", "-f", ...names]);
-    process.exit(130);
-  };
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
   const cache = cacheArgs();
-  const exits = names.map((name, i) => {
-    // "-e NAME" without a value keeps the credential out of the process list.
-    const access = fake
-      ? [
-          "--network",
-          "none",
-          "-e",
-          "CLAUDE_BIN=/opt/factory/test/fake-claude.ts",
-          "-e",
-          "FACTORY_POLL_MS=500",
-        ]
-      : auth.flatMap((key) => ["-e", key]);
-    if (job.model) access.push("-e", `FACTORY_MODEL=${job.model}`);
-    docker([
-      "run",
-      "-d",
-      "--name",
-      name,
-      "--cap-drop",
-      "ALL",
-      "--security-opt",
-      "no-new-privileges",
-      "--memory",
-      "4g",
-      "--pids-limit",
-      "512",
-      ...mount(id),
-      ...configMount(id),
-      ...envArgs(settings),
-      ...cache,
-      "-e",
-      `FACTORY_AGENT=${agents[i]}`,
-      ...access,
-      IMAGE,
-    ]);
-    const logs = spawn("docker", ["logs", "-f", name]);
-    const sink = fs.createWriteStream(path.join(out, `${agents[i]}.log`));
-    for (const stream of [logs.stdout, logs.stderr]) {
-      stream.on("data", (chunk) => {
-        sink.write(chunk);
-        process.stdout.write(chunk);
-      });
-    }
-    return new Promise((resolve) => logs.on("close", resolve));
-  });
   // Mirror the board into Postgres while the agents work. Best effort: a warning, never a failure.
   const info: RunInfo = {
     id,
@@ -612,22 +561,83 @@ async function run(file: string, { fake = false, target }: Flags = {}) {
     }
     throw new Error("no agent container is running");
   };
-  const poll = setInterval(
-    () => syncRun(info, live, composeFile, false, warn),
-    5000,
-  );
-  await Promise.all(exits);
-  clearInterval(poll);
-  syncRun(
-    info,
-    (file) => once(id, ["cat", `/run/factory/${file}`]),
-    composeFile,
-    true,
-    warn,
-  );
-  process.off("SIGINT", stop);
-  process.off("SIGTERM", stop);
-  docker(["rm", "-f", ...names]);
+  let poll: NodeJS.Timeout | undefined;
+  // Runs however the agents end: finished, a failed start, or an interrupt. Containers go first,
+  // so nothing keeps spending, then the database gets its final state from the volume.
+  const cleanup = () => {
+    clearInterval(poll);
+    spawnSync("docker", ["rm", "-f", ...names]);
+    syncRun(
+      info,
+      (file) => once(id, ["cat", `/run/factory/${file}`]),
+      composeFile,
+      true,
+      warn,
+    );
+  };
+  const stop = () => {
+    cleanup();
+    process.exit(130);
+  };
+  // "on", not "once": a second Ctrl-C must not kill the process halfway through the cleanup.
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  try {
+    const exits = names.map((name, i) => {
+      // "-e NAME" without a value keeps the credential out of the process list.
+      const access = fake
+        ? [
+            "--network",
+            "none",
+            "-e",
+            "CLAUDE_BIN=/opt/factory/test/fake-claude.ts",
+            "-e",
+            "FACTORY_POLL_MS=500",
+          ]
+        : auth.flatMap((key) => ["-e", key]);
+      if (job.model) access.push("-e", `FACTORY_MODEL=${job.model}`);
+      docker([
+        "run",
+        "-d",
+        "--name",
+        name,
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--memory",
+        "4g",
+        "--pids-limit",
+        "512",
+        ...mount(id),
+        ...configMount(id),
+        ...envArgs(settings),
+        ...cache,
+        "-e",
+        `FACTORY_AGENT=${agents[i]}`,
+        ...access,
+        IMAGE,
+      ]);
+      const logs = spawn("docker", ["logs", "-f", name]);
+      const sink = fs.createWriteStream(path.join(out, `${agents[i]}.log`));
+      for (const stream of [logs.stdout, logs.stderr]) {
+        stream.on("data", (chunk) => {
+          sink.write(chunk);
+          process.stdout.write(chunk);
+        });
+      }
+      return new Promise((resolve) => logs.on("close", resolve));
+    });
+    poll = setInterval(
+      () => syncRun(info, live, composeFile, false, warn),
+      5000,
+    );
+    await Promise.all(exits);
+  } finally {
+    cleanup();
+    process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
+  }
 
   // The final gates may need npm to install packages. This container gets no credential.
   const report = spawnSync(
